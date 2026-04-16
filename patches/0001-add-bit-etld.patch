@@ -1,0 +1,49 @@
+Integration Point: Add "bit" to Chromium's Effective TLD Names
+================================================================
+
+This is a DOCUMENTATION STUB, not a real git patch.
+
+FILE TO MODIFY
+--------------
+net/base/registry_controlled_domains/effective_tld_names.gperf
+
+(This is the gperf input file that generates the hash table used by
+Chromium's eTLD+1 logic to determine domain boundaries.)
+
+LOCATION IN FILE
+----------------
+Alphabetical position in the domain list (near the top, after "biz").
+
+WHAT TO ADD
+-----------
+A single line: "bit"
+
+This tells Chromium to treat ".bit" as a public suffix (top-level domain),
+similar to ".com" or ".org". Without this:
+  - foo.bit and bar.foo.bit might be treated as same-site
+  - Cookies could leak across unrelated .bit domains
+  - Security origin checks would be incorrect
+
+PSEUDO-DIFF
+-----------
+
+--- a/net/base/registry_controlled_domains/effective_tld_names.gperf
++++ b/net/base/registry_controlled_domains/effective_tld_names.gperf
+@@ -XXX,6 +XXX,7 @@
+ bike
+ bing
+ bingo
++bit
+ biz
+ bj
+ black
+
+POST-PATCH STEPS
+----------------
+After modifying effective_tld_names.gperf, the gperf hash table must be
+regenerated. This typically happens automatically during the build, but
+can also be triggered manually:
+
+  python3 net/base/registry_controlled_domains/generate_effective_tld_names.py
+
+The generated file effective_tld_names-inc.cc will be updated automatically.

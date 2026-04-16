@@ -1,0 +1,21 @@
+# Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
+#
+# Top-level BUILD.gn for the Chromium Namecoin integration.
+# This ties together all Namecoin sub-components.
+
+group("chromium_namecoin") {
+  deps = [
+    "//chromium-namecoin/net/base:namecoin_base",
+    "//chromium-namecoin/net/cert:namecoin_cert",
+    "//chromium-namecoin/net/dns:namecoin_dns",
+    "//chromium-namecoin/chrome/browser:namecoin_browser",
+  ]
+}
+
+# Convenience target for just the net-layer pieces (resolver + cert).
+group("namecoin_net") {
+  deps = [
+    "//chromium-namecoin/net/dns:namecoin_dns",
+    "//chromium-namecoin/net/cert:namecoin_cert",
+  ]
+}

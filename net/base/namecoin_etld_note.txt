@@ -1,0 +1,38 @@
+eTLD Registration Note for .bit TLD
+=====================================
+
+The "bit" TLD needs to be added to Chromium's effective TLD names list:
+
+  File: net/base/registry_controlled_domains/effective_tld_names.gperf
+
+  Entry to add:
+    bit
+
+What this does:
+  This tells Chromium's eTLD+1 (effective top-level domain plus one) logic
+  to treat ".bit" as a public suffix, similar to how ".com" or ".org" are
+  treated.
+
+Why it matters:
+  Without this entry, Chromium will not correctly partition .bit domains.
+  For example:
+    - foo.bit and bar.foo.bit might be treated as same-site
+    - Cookie scoping would be wrong (cookies set on .bit could leak across
+      unrelated .bit domains)
+    - Security origin checks would be incorrect
+
+  With the entry:
+    - foo.bit is correctly identified as eTLD+1 (a registrable domain)
+    - bar.foo.bit is a subdomain of foo.bit
+    - Cookies, storage, and security origins are properly isolated
+
+How to apply:
+  1. Edit net/base/registry_controlled_domains/effective_tld_names.gperf
+  2. Add "bit" as a new line in the appropriate alphabetical position
+  3. Rebuild the gperf hash table (see generate_effective_tld_names.py or
+     the corresponding build step)
+  4. The generated effective_tld_names-inc.cc will be updated automatically
+
+Note: This is a source-tree modification to upstream Chromium files, not a
+file that lives in the chromium-namecoin/ overlay directory. It must be
+applied as a patch or maintained as a diff against upstream.

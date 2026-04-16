@@ -1,0 +1,66 @@
+Integration Point: Install NamecoinHostResolverProc
+====================================================
+
+This is a DOCUMENTATION STUB, not a real git patch.
+
+FILE TO MODIFY
+--------------
+net/dns/host_resolver_manager.cc
+  OR
+chrome/browser/net/system_network_context_manager.cc
+
+(The exact location depends on Chromium version. The goal is to install our
+HostResolverProc early in the browser startup sequence, before any DNS
+resolution occurs.)
+
+WHAT TO DO
+----------
+After the default HostResolverProc is set up (or alongside it), install
+NamecoinHostResolverProc as a wrapper that intercepts .bit domains.
+
+The installation should be gated by the kNamecoin feature flag.
+
+PSEUDO-DIFF (Option A: host_resolver_manager.cc)
+-------------------------------------------------
+
+--- a/net/dns/host_resolver_manager.cc
++++ b/net/dns/host_resolver_manager.cc
+@@ -top of file includes
++#include "base/feature_list.h"
++#include "chromium-namecoin/net/base/namecoin_features.h"
++#include "chromium-namecoin/net/dns/namecoin_host_resolver_proc.h"
+ 
+@@ -in HostResolverManager constructor or initialization
++  // Install Namecoin .bit DNS resolution hook.
++  if (base::FeatureList::IsEnabled(net::features::kNamecoin)) {
++    namecoin::InstallNamecoinHostResolverProc();
++  }
+
+PSEUDO-DIFF (Option B: system_network_context_manager.cc)
+---------------------------------------------------------
+
+--- a/chrome/browser/net/system_network_context_manager.cc
++++ b/chrome/browser/net/system_network_context_manager.cc
+@@ -includes
++#include "base/feature_list.h"
++#include "chromium-namecoin/net/base/namecoin_features.h"
++#include "chromium-namecoin/net/dns/namecoin_host_resolver_proc.h"
+ 
+@@ -in SystemNetworkContextManager::OnNetworkServiceCreated or similar
++  if (base::FeatureList::IsEnabled(net::features::kNamecoin)) {
++    namecoin::InstallNamecoinHostResolverProc();
++  }
+
+HOW InstallNamecoinHostResolverProc() WORKS
+-------------------------------------------
+The function (defined in namecoin_host_resolver_proc.cc):
+1. Gets the current default HostResolverProc
+2. Creates a NamecoinHostResolverProc wrapping it
+3. Sets the new proc as the system-wide default
+
+Non-.bit domains pass through to the wrapped (original) resolver unchanged.
+
+BUILD.gn DEPENDENCY
+-------------------
+The BUILD.gn of the file being modified needs to depend on:
+  "//chromium-namecoin/net/dns:namecoin_dns"

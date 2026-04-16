@@ -1,0 +1,15 @@
+# Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
+
+source_set("namecoin_cert") {
+  sources = [
+    "namecoin_cert_verify_proc.cc",
+    "namecoin_cert_verify_proc.h",
+  ]
+
+  deps = [
+    "//base",
+    "//net",
+    "//net:namecoin_dns",
+    "//third_party/boringssl",
+  ]
+}

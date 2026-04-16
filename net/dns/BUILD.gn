@@ -1,0 +1,27 @@
+# Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
+
+import("//build/config/features.gni")
+
+source_set("namecoin_dns") {
+  sources = [
+    "namecoin_dane_validator.cc",
+    "namecoin_dane_validator.h",
+    "namecoin_errors.h",
+    "namecoin_host_resolver_proc.cc",
+    "namecoin_host_resolver_proc.h",
+    "namecoin_resolver.cc",
+    "namecoin_resolver.h",
+    "namecoin_sig_verify.cc",
+    "namecoin_sig_verify.h",
+  ]
+
+  deps = [
+    "//base",
+    "//net",
+    "//third_party/boringssl",
+  ]
+
+  public_deps = [
+    "//base:base",
+  ]
+}

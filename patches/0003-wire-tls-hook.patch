@@ -1,0 +1,70 @@
+Integration Point: Wrap CertVerifyProc with NamecoinCertVerifyProc
+===================================================================
+
+This is a DOCUMENTATION STUB, not a real git patch.
+
+FILE TO MODIFY
+--------------
+services/cert_verifier/cert_verifier_creation.cc
+  OR
+chrome/browser/net/profile_network_context_service.cc
+
+(The exact location depends on where Chromium creates its CertVerifyProc
+instance. The cert_verifier_creation.cc path is more likely in modern
+Chromium, where the CertVerifierService runs in a separate process.)
+
+WHAT TO DO
+----------
+After the standard CertVerifyProc is created (system verifier or built-in
+verifier), wrap it with NamecoinCertVerifyProc. This wrapper passes all
+non-.bit domains through unchanged. For .bit domains where standard
+verification fails with ERR_CERT_AUTHORITY_INVALID, it consults the
+Namecoin blockchain's DANE-TLSA records.
+
+PSEUDO-DIFF (cert_verifier_creation.cc)
+---------------------------------------
+
+--- a/services/cert_verifier/cert_verifier_creation.cc
++++ b/services/cert_verifier/cert_verifier_creation.cc
+@@ -includes
++#include "base/feature_list.h"
++#include "chromium-namecoin/net/base/namecoin_features.h"
++#include "chromium-namecoin/net/cert/namecoin_cert_verify_proc.h"
+ 
+@@ -where CertVerifyProc is created and returned
+   // Standard creation:
+   scoped_refptr<net::CertVerifyProc> proc = CreateSystemVerifyProc(...);
+ 
++  // Wrap with Namecoin DANE-TLSA validation for .bit domains.
++  if (base::FeatureList::IsEnabled(net::features::kNamecoin)) {
++    proc = namecoin::CreateNamecoinCertVerifyProc(std::move(proc));
++  }
++
+   return proc;
+
+HOW THE WRAPPER WORKS
+---------------------
+NamecoinCertVerifyProc::VerifyInternal():
+1. Calls underlying_->VerifyInternal() (standard CA validation)
+2. If result == OK → return OK (standard cert is fine, even for .bit)
+3. If result == ERR_CERT_AUTHORITY_INVALID AND host ends with .bit:
+   a. Retrieve cached NamecoinNameValue for this host
+   b. Call NmcValidateDane(nameValue, cert, chain, host, 443, ownerAddress)
+   c. NMC_DANE_OK → override result to OK, clear cert error flags
+   d. NMC_DANE_FAIL → return ERR_CERT_AUTHORITY_INVALID (hard fail)
+   e. NMC_DANE_NO_RECORD → return original error (standard error page)
+4. Non-.bit domains: return original result unchanged
+
+CRITICAL NOTES
+--------------
+- When overriding to success (DANE_OK), the verify_result->verified_cert
+  must be properly populated. The Firefox implementation had a crash
+  (session #9) when the built chain was not properly set.
+
+- The wrapper must preserve all non-.bit behavior exactly — it should be
+  completely transparent for traditional domains.
+
+BUILD.gn DEPENDENCY
+-------------------
+The BUILD.gn of the file being modified needs to depend on:
+  "//chromium-namecoin/net/cert:namecoin_cert"
