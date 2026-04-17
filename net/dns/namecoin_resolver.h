@@ -2,8 +2,8 @@
 // Chromium port of gecko-namecoin nsNamecoinResolver
 // Reference: /Users/m/mozilla-central/netwerk/dns/nsNamecoinResolver.{h,cc}
 
-#ifndef CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_RESOLVER_H_
-#define CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_RESOLVER_H_
+#ifndef NET_DNS_NAMECOIN_NAMECOIN_RESOLVER_H_
+#define NET_DNS_NAMECOIN_NAMECOIN_RESOLVER_H_
 
 /**
  * NamecoinResolver — Native Namecoin (.bit) domain resolver for Chromium
@@ -44,6 +44,13 @@ namespace namecoin {
 // ---------------------------------------------------------------------------
 
 struct NamecoinTLSARecord {
+  NamecoinTLSARecord();
+  ~NamecoinTLSARecord();
+  NamecoinTLSARecord(const NamecoinTLSARecord&);
+  NamecoinTLSARecord& operator=(const NamecoinTLSARecord&);
+  NamecoinTLSARecord(NamecoinTLSARecord&&);
+  NamecoinTLSARecord& operator=(NamecoinTLSARecord&&);
+
   int usage = 0;        // 2=DANE-TA, 3=DANE-EE
   int selector = 0;     // 0=full cert, 1=SPKI
   int matchType = 0;    // 0=exact, 1=SHA-256, 2=SHA-512
@@ -60,6 +67,13 @@ struct NmcDehydratedCert {
 };
 
 struct NamecoinNameValue {
+  NamecoinNameValue();
+  ~NamecoinNameValue();
+  NamecoinNameValue(const NamecoinNameValue&);
+  NamecoinNameValue& operator=(const NamecoinNameValue&);
+  NamecoinNameValue(NamecoinNameValue&&);
+  NamecoinNameValue& operator=(NamecoinNameValue&&);
+
   std::string ip;                              // IPv4 (A record)
   std::vector<std::string> ip6;                // IPv6 (AAAA records)
   std::vector<std::string> ns;                 // NS delegation targets
@@ -76,6 +90,13 @@ struct NamecoinNameValue {
 // ---------------------------------------------------------------------------
 
 struct NamecoinResolveResult {
+  NamecoinResolveResult();
+  ~NamecoinResolveResult();
+  NamecoinResolveResult(const NamecoinResolveResult&);
+  NamecoinResolveResult& operator=(const NamecoinResolveResult&);
+  NamecoinResolveResult(NamecoinResolveResult&&);
+  NamecoinResolveResult& operator=(NamecoinResolveResult&&);
+
   bool resolved = false;
   bool expired = false;
   std::vector<std::string> addresses;  // resolved A/AAAA as strings
@@ -193,4 +214,4 @@ class NamecoinResolver {
 
 }  // namespace namecoin
 
-#endif  // CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_RESOLVER_H_
+#endif  // NET_DNS_NAMECOIN_NAMECOIN_RESOLVER_H_

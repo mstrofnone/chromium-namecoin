@@ -2,8 +2,8 @@
 // Chromium port of gecko-namecoin NmcDaneValidator
 // Reference: /Users/m/mozilla-central/netwerk/dns/NmcDaneValidator.{h,cc}
 
-#ifndef CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_DANE_VALIDATOR_H_
-#define CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_DANE_VALIDATOR_H_
+#ifndef NET_DNS_NAMECOIN_NAMECOIN_DANE_VALIDATOR_H_
+#define NET_DNS_NAMECOIN_NAMECOIN_DANE_VALIDATOR_H_
 
 /**
  * NmcDaneValidator — DANE-TLSA validation for Namecoin .bit domains
@@ -132,4 +132,4 @@ std::pair<std::string, std::string> NmcDaneExtractStapledSpki(X509* cert);
 
 }  // namespace namecoin
 
-#endif  // CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_DANE_VALIDATOR_H_
+#endif  // NET_DNS_NAMECOIN_NAMECOIN_DANE_VALIDATOR_H_

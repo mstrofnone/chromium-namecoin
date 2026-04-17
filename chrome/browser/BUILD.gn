@@ -1,0 +1,16 @@
+# Copyright 2026 The Chromium Authors
+# Namecoin .bit browser integration (prefs registration)
+
+source_set("namecoin") {
+  public = [
+    "namecoin_pref_names.h",
+    "namecoin_prefs_register.h",
+  ]
+  sources = [
+    "namecoin_prefs_register.cc",
+  ]
+  deps = [
+    "//base",
+    "//components/prefs",
+  ]
+}

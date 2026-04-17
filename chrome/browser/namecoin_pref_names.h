@@ -1,6 +1,6 @@
 // Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
-#ifndef CHROMIUM_NAMECOIN_CHROME_BROWSER_NAMECOIN_PREF_NAMES_H_
-#define CHROMIUM_NAMECOIN_CHROME_BROWSER_NAMECOIN_PREF_NAMES_H_
+#ifndef CHROME_BROWSER_NAMECOIN_NAMECOIN_PREF_NAMES_H_
+#define CHROME_BROWSER_NAMECOIN_NAMECOIN_PREF_NAMES_H_
 
 namespace namecoin::prefs {
 
@@ -31,4 +31,4 @@ inline constexpr char kRequireTls[] = "namecoin.require_tls";
 
 }  // namespace namecoin::prefs
 
-#endif  // CHROMIUM_NAMECOIN_CHROME_BROWSER_NAMECOIN_PREF_NAMES_H_
+#endif  // CHROME_BROWSER_NAMECOIN_NAMECOIN_PREF_NAMES_H_

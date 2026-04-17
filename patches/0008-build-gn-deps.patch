@@ -1,0 +1,21 @@
+# 0008 — BUILD.gn dependency wiring
+#
+# Wire the Namecoin source_sets into Chromium's build graph.
+#
+# File: net/BUILD.gn — component("net")
+#
+# 1. In public_deps, add:
+#
+#      "//net/base/namecoin:namecoin_base",
+#      "//net/dns/namecoin:namecoin_dns",
+#
+# 2. In sources, add (cert files directly to avoid circular dep):
+#
+#      "cert/namecoin/namecoin_cert_verify_proc.cc",
+#      "cert/namecoin/namecoin_cert_verify_proc.h",
+#
+# File: chrome/browser/BUILD.gn
+#
+# 1. Add dep:
+#
+#      "//chrome/browser/namecoin",

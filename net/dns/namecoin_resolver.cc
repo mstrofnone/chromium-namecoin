@@ -1,3 +1,4 @@
+#pragma allow_unsafe_buffers
 // Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
 // Chromium port of gecko-namecoin nsNamecoinResolver
 // Reference: /Users/m/mozilla-central/netwerk/dns/nsNamecoinResolver.{h,cc}
@@ -21,8 +22,8 @@
  *    DNS resolver we're called from.
  */
 
-#include "chromium-namecoin/net/dns/namecoin_resolver.h"
-#include "chromium-namecoin/net/dns/namecoin_errors.h"
+#include "net/dns/namecoin/namecoin_resolver.h"
+#include "net/dns/namecoin/namecoin_errors.h"
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -41,12 +42,39 @@
 #include <vector>
 
 #include "base/json/json_reader.h"
+#include "base/base64.h"
 #include "base/logging.h"
+#include "base/no_destructor.h"
 #include "base/synchronization/lock.h"
 #include "base/values.h"
 #include "third_party/boringssl/src/include/openssl/sha.h"
 
 namespace namecoin {
+
+// ---------------------------------------------------------------------------
+// Out-of-line constructors/destructors (Chromium style requirement)
+// ---------------------------------------------------------------------------
+
+NamecoinTLSARecord::NamecoinTLSARecord() = default;
+NamecoinTLSARecord::~NamecoinTLSARecord() = default;
+NamecoinTLSARecord::NamecoinTLSARecord(const NamecoinTLSARecord&) = default;
+NamecoinTLSARecord& NamecoinTLSARecord::operator=(const NamecoinTLSARecord&) = default;
+NamecoinTLSARecord::NamecoinTLSARecord(NamecoinTLSARecord&&) = default;
+NamecoinTLSARecord& NamecoinTLSARecord::operator=(NamecoinTLSARecord&&) = default;
+
+NamecoinNameValue::NamecoinNameValue() = default;
+NamecoinNameValue::~NamecoinNameValue() = default;
+NamecoinNameValue::NamecoinNameValue(const NamecoinNameValue&) = default;
+NamecoinNameValue& NamecoinNameValue::operator=(const NamecoinNameValue&) = default;
+NamecoinNameValue::NamecoinNameValue(NamecoinNameValue&&) = default;
+NamecoinNameValue& NamecoinNameValue::operator=(NamecoinNameValue&&) = default;
+
+NamecoinResolveResult::NamecoinResolveResult() = default;
+NamecoinResolveResult::~NamecoinResolveResult() = default;
+NamecoinResolveResult::NamecoinResolveResult(const NamecoinResolveResult&) = default;
+NamecoinResolveResult& NamecoinResolveResult::operator=(const NamecoinResolveResult&) = default;
+NamecoinResolveResult::NamecoinResolveResult(NamecoinResolveResult&&) = default;
+NamecoinResolveResult& NamecoinResolveResult::operator=(NamecoinResolveResult&&) = default;
 
 // ---------------------------------------------------------------------------
 // Protocol constants
@@ -99,6 +127,33 @@ static bool HexDecode(const std::string& hex, std::vector<uint8_t>& out) {
     out[i] = static_cast<uint8_t>((hi << 4) | lo);
   }
   return true;
+}
+
+// Decode a TLSA cert-association-data field which may be hex or base64.
+// Namecoin name values use base64 (often URL-safe) for TLSA data, but the
+// original DANE RFC uses hex. Try hex first; if it fails, try base64.
+static bool DecodeDataField(const std::string& input,
+                            std::vector<uint8_t>& out) {
+  // Try hex first.
+  if (HexDecode(input, out)) {
+    return true;
+  }
+  // Try base64 (normalizing URL-safe chars and padding).
+  std::string normalized = input;
+  for (char& c : normalized) {
+    if (c == '-') c = '+';
+    else if (c == '_') c = '/';
+  }
+  while (normalized.size() % 4 != 0) {
+    normalized += '=';
+  }
+  std::string decoded;
+  if (base::Base64Decode(normalized, &decoded)) {
+    out.assign(decoded.begin(), decoded.end());
+    return true;
+  }
+  out.clear();
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -268,13 +323,13 @@ struct NameValueCacheEntry {
 };
 
 static base::Lock& GetCacheLock() {
-  static base::Lock lock;
-  return lock;
+  static base::NoDestructor<base::Lock> lock;
+  return *lock;
 }
 
 static std::unordered_map<std::string, NameValueCacheEntry>& GetCache() {
-  static std::unordered_map<std::string, NameValueCacheEntry> cache;
-  return cache;
+  static base::NoDestructor<std::unordered_map<std::string, NameValueCacheEntry>> cache;
+  return *cache;
 }
 
 static std::string ToLower(const std::string& s) {
@@ -906,8 +961,8 @@ bool NamecoinResolver::DecodeNameScriptWithAddress(
 // ParseNameValue (static)
 // ---------------------------------------------------------------------------
 
-// Helper: populate NamecoinNameValue fields from a base::Value::Dict
-static void PopulateNameValue(const base::Value::Dict& obj,
+// Helper: populate NamecoinNameValue fields from a base::DictValue
+static void PopulateNameValue(const base::DictValue& obj,
                               NamecoinNameValue& out) {
   // String fields
   const std::string* ip_str = obj.FindString("ip");
@@ -937,7 +992,7 @@ static void PopulateNameValue(const base::Value::Dict& obj,
   }
 
   // ns: array of strings
-  const base::Value::List* ns_list = obj.FindList("ns");
+  const base::ListValue* ns_list = obj.FindList("ns");
   if (ns_list) {
     for (const auto& elem : *ns_list) {
       if (elem.is_string() && !elem.GetString().empty()) {
@@ -951,19 +1006,19 @@ static void PopulateNameValue(const base::Value::Dict& obj,
   //   - Classic DANE array: [usage, selector, matchType, data_hex]
   //   - Dehydrated cert object: {"d8": [1, pubkeyB64, notBefore, notAfter, sigAlgo, sigB64]}
   //   - Object-wrapped DANE: {"dane": [usage, selector, matchType, data_hex]}
-  const base::Value::List* tls_list = obj.FindList("tls");
+  const base::ListValue* tls_list = obj.FindList("tls");
   if (tls_list) {
     for (const auto& entry : *tls_list) {
       if (entry.is_dict()) {
-        const base::Value::Dict& entry_dict = entry.GetDict();
+        const base::DictValue& entry_dict = entry.GetDict();
 
         // Check for d8 (dehydrated cert)
-        const base::Value::List* d8_arr = entry_dict.FindList("d8");
+        const base::ListValue* d8_arr = entry_dict.FindList("d8");
         if (d8_arr && d8_arr->size() >= 6) {
           const auto& a = *d8_arr;
           if (a[0].is_int() && a[0].GetInt() == 1 &&
-              a[1].is_string() && a[2].is_double_or_int() &&
-              a[3].is_double_or_int() && a[4].is_int() && a[5].is_string()) {
+              a[1].is_string() && (a[2].is_int() || a[2].is_double()) &&
+              (a[3].is_int() || a[3].is_double()) && a[4].is_int() && a[5].is_string()) {
             NmcDehydratedCert dc;
             dc.pubkeyB64 = NormalizeUrlSafeBase64(a[1].GetString());
             dc.notBeforeScaled =
@@ -979,7 +1034,7 @@ static void PopulateNameValue(const base::Value::Dict& obj,
         }
 
         // Check for object-wrapped DANE: {"dane": [...]}
-        const base::Value::List* dane_arr = entry_dict.FindList("dane");
+        const base::ListValue* dane_arr = entry_dict.FindList("dane");
         if (dane_arr && dane_arr->size() >= 4) {
           const auto& a = *dane_arr;
           if (a[0].is_int() && a[1].is_int() &&
@@ -989,7 +1044,7 @@ static void PopulateNameValue(const base::Value::Dict& obj,
             rec.selector = a[1].GetInt();
             rec.matchType = a[2].GetInt();
             // Decode hex data to bytes
-            HexDecode(a[3].GetString(), rec.data);
+            DecodeDataField(a[3].GetString(), rec.data);
             out.tls.push_back(std::move(rec));
           }
         }
@@ -1005,7 +1060,7 @@ static void PopulateNameValue(const base::Value::Dict& obj,
           rec.usage = a[0].GetInt();
           rec.selector = a[1].GetInt();
           rec.matchType = a[2].GetInt();
-          HexDecode(a[3].GetString(), rec.data);
+          DecodeDataField(a[3].GetString(), rec.data);
           out.tls.push_back(std::move(rec));
         }
       }
@@ -1013,15 +1068,15 @@ static void PopulateNameValue(const base::Value::Dict& obj,
   }
 
   // Check for map presence
-  const base::Value::Dict* map_dict = obj.FindDict("map");
+  const base::DictValue* map_dict = obj.FindDict("map");
   out.hasMap = (map_dict != nullptr);
 
   // Also collect TLSA records from map["*"] (wildcard applies to current
   // level — used by testls.bit / x--nmc AIA scheme for apex TLSA).
   if (map_dict) {
-    const base::Value::Dict* wildcard = map_dict->FindDict("*");
+    const base::DictValue* wildcard = map_dict->FindDict("*");
     if (wildcard) {
-      const base::Value::List* w_tls = wildcard->FindList("tls");
+      const base::ListValue* w_tls = wildcard->FindList("tls");
       if (w_tls) {
         for (const auto& entry : *w_tls) {
           if (entry.is_list() && entry.GetList().size() >= 4) {
@@ -1032,13 +1087,13 @@ static void PopulateNameValue(const base::Value::Dict& obj,
               rec.usage = a[0].GetInt();
               rec.selector = a[1].GetInt();
               rec.matchType = a[2].GetInt();
-              HexDecode(a[3].GetString(), rec.data);
+              DecodeDataField(a[3].GetString(), rec.data);
               out.tls.push_back(std::move(rec));
             }
           }
           // Also handle object-wrapped DANE in wildcard
           if (entry.is_dict()) {
-            const base::Value::List* dane_arr =
+            const base::ListValue* dane_arr =
                 entry.GetDict().FindList("dane");
             if (dane_arr && dane_arr->size() >= 4) {
               const auto& a = *dane_arr;
@@ -1048,18 +1103,18 @@ static void PopulateNameValue(const base::Value::Dict& obj,
                 rec.usage = a[0].GetInt();
                 rec.selector = a[1].GetInt();
                 rec.matchType = a[2].GetInt();
-                HexDecode(a[3].GetString(), rec.data);
+                DecodeDataField(a[3].GetString(), rec.data);
                 out.tls.push_back(std::move(rec));
               }
             }
             // d8 dehydrated certs in wildcard
-            const base::Value::List* d8_arr =
+            const base::ListValue* d8_arr =
                 entry.GetDict().FindList("d8");
             if (d8_arr && d8_arr->size() >= 6) {
               const auto& a = *d8_arr;
               if (a[0].is_int() && a[0].GetInt() == 1 &&
-                  a[1].is_string() && a[2].is_double_or_int() &&
-                  a[3].is_double_or_int() && a[4].is_int() &&
+                  a[1].is_string() && (a[2].is_int() || a[2].is_double()) &&
+                  (a[3].is_int() || a[3].is_double()) && a[4].is_int() &&
                   a[5].is_string()) {
                 NmcDehydratedCert dc;
                 dc.pubkeyB64 = NormalizeUrlSafeBase64(a[1].GetString());
@@ -1132,14 +1187,14 @@ int NamecoinResolver::ParseNameValue(const std::string& value_json,
   }
 
   // Parse JSON using Chromium's base::JSONReader
-  std::optional<base::Value> parsed = base::JSONReader::Read(value_json);
+  std::optional<base::Value> parsed = base::JSONReader::Read(value_json, base::JSON_PARSE_RFC);
   if (!parsed || !parsed->is_dict()) {
     LOG(ERROR) << "namecoin: ParseNameValue: JSON parse error for "
                << hostname;
     return NMC_OK;  // Malformed — treat as unresolvable
   }
 
-  const base::Value::Dict& root = parsed->GetDict();
+  const base::DictValue& root = parsed->GetDict();
 
   // Extract apex and subdomain labels
   std::string lower = ToLower(hostname);
@@ -1168,7 +1223,7 @@ int NamecoinResolver::ParseNameValue(const std::string& value_json,
   // Subdomain map traversal.
   // labels = ["www","sub"] for www.sub.example.bit
   // Traverse innermost label first: root.map["sub"].map["www"]
-  const base::Value::Dict* map_node = root.FindDict("map");
+  const base::DictValue* map_node = root.FindDict("map");
   if (!map_node) {
     // No map — apex fallback
     PopulateNameValue(root, result);
@@ -1176,14 +1231,14 @@ int NamecoinResolver::ParseNameValue(const std::string& value_json,
     return NMC_OK;
   }
 
-  const base::Value::Dict* resolved_entry = nullptr;
+  const base::DictValue* resolved_entry = nullptr;
 
   // Iterate innermost (labels.back()) to outermost (labels[0])
   for (int i = static_cast<int>(labels.size()) - 1; i >= 0; i--) {
     const std::string& label = labels[i];
 
     // Exact match first, then wildcard "*"
-    const base::Value::Dict* entry = map_node->FindDict(label);
+    const base::DictValue* entry = map_node->FindDict(label);
     if (!entry) entry = map_node->FindDict("*");
 
     if (!entry) {
@@ -1403,11 +1458,11 @@ int NamecoinResolver::ResolveInternal(const std::string& hostname,
   {
     // Use base::JSONReader for reliable parsing
     std::optional<base::Value> history_val =
-        base::JSONReader::Read(history_json);
+        base::JSONReader::Read(history_json, base::JSON_PARSE_RFC);
     if (history_val && history_val->is_list()) {
       for (const auto& entry : history_val->GetList()) {
         if (!entry.is_dict()) continue;
-        const base::Value::Dict& d = entry.GetDict();
+        const base::DictValue& d = entry.GetDict();
         std::optional<int> h = d.FindInt("height");
         const std::string* tx = d.FindString("tx_hash");
         if (h && tx && *h > 0 &&

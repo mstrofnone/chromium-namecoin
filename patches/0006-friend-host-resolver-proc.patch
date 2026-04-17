@@ -1,0 +1,20 @@
+# 0006 — Friend declaration in host_resolver_proc.h
+#
+# The DNS hook needs to call HostResolverProc::GetDefault() and
+# SetDefault() which are private. This patch adds a friend declaration
+# so InstallNamecoinDefaultResolverProc() can access them.
+#
+# File: net/dns/host_resolver_proc.h
+#
+# 1. Before namespace net, add forward declaration:
+#
+#      namespace namecoin {
+#      void InstallNamecoinDefaultResolverProc();
+#      }  // namespace namecoin
+#
+# 2. Inside the HostResolverProc class (after other friend declarations), add:
+#
+#      friend void namecoin::InstallNamecoinDefaultResolverProc();
+#
+# NOTE: This header is widely included, so this change triggers a large
+# cascade rebuild (~57,000 files). Use sccache to mitigate.

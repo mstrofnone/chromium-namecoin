@@ -1,6 +1,5 @@
-# Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
-
-import("//build/config/features.gni")
+# Copyright 2026 The Chromium Authors
+# Namecoin .bit DNS resolution and DANE-TLSA validation
 
 source_set("namecoin_dns") {
   sources = [
@@ -17,11 +16,7 @@ source_set("namecoin_dns") {
 
   deps = [
     "//base",
-    "//net",
+    "//net/base/namecoin:namecoin_base",
     "//third_party/boringssl",
-  ]
-
-  public_deps = [
-    "//base:base",
   ]
 }

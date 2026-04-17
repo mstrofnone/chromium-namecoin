@@ -2,8 +2,8 @@
 // Chromium port of gecko-namecoin NmcSigVerify
 // Reference: /Users/m/mozilla-central/netwerk/dns/NmcSigVerify.{h,cpp}
 
-#ifndef CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_SIG_VERIFY_H_
-#define CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_SIG_VERIFY_H_
+#ifndef NET_DNS_NAMECOIN_NAMECOIN_SIG_VERIFY_H_
+#define NET_DNS_NAMECOIN_NAMECOIN_SIG_VERIFY_H_
 
 /**
  * NmcSigVerify — Namecoin message signature verification
@@ -83,4 +83,4 @@ std::string NmcRecoverSigningAddress(const std::string& message,
 }  // namespace net
 }  // namespace chromium_namecoin
 
-#endif  // CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_SIG_VERIFY_H_
+#endif  // NET_DNS_NAMECOIN_NAMECOIN_SIG_VERIFY_H_

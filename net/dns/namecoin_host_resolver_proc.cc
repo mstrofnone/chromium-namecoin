@@ -1,13 +1,15 @@
+#pragma allow_unsafe_buffers
 // Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
 // DNS hook: intercepts .bit hostname resolution and delegates to NamecoinResolver.
 
-#include "chromium-namecoin/net/dns/namecoin_host_resolver_proc.h"
+#include "net/dns/namecoin/namecoin_host_resolver_proc.h"
 
-#include "chromium-namecoin/net/base/namecoin_features.h"
-#include "chromium-namecoin/net/dns/namecoin_resolver.h"
+#include "net/base/namecoin/namecoin_features.h"
+#include "net/dns/namecoin/namecoin_resolver.h"
 
 #include "base/feature_list.h"
 #include "base/logging.h"
+#include "base/no_destructor.h"
 #include "net/base/address_list.h"
 #include "net/base/ip_address.h"
 #include "net/base/ip_endpoint.h"
@@ -121,18 +123,20 @@ int NamecoinHostResolverProc::Resolve(
 // InstallNamecoinHostResolverProc
 // ---------------------------------------------------------------------------
 
-void InstallNamecoinHostResolverProc() {
-  scoped_refptr<net::HostResolverProc> existing =
-      net::HostResolverProc::GetDefault();
+scoped_refptr<NamecoinHostResolverProc> CreateNamecoinHostResolverProc(
+    scoped_refptr<net::HostResolverProc> previous) {
+  return base::MakeRefCounted<NamecoinHostResolverProc>(std::move(previous));
+}
 
-  auto namecoin_proc =
-      base::MakeRefCounted<NamecoinHostResolverProc>(std::move(existing));
-
-  net::HostResolverProc::SetDefault(namecoin_proc.get());
-
-  DVLOG(1) << "Namecoin: installed NamecoinHostResolverProc as system-wide "
-           << "DNS hook (wrapping "
-           << (existing ? "existing proc" : "null/system default") << ")";
+void InstallNamecoinDefaultResolverProc() {
+  scoped_refptr<net::HostResolverProc> previous(
+      net::HostResolverProc::GetDefault());
+  // Static ref ensures the proc lives for the process lifetime.
+  // Wrapped in NoDestructor to avoid -Wexit-time-destructors.
+  static base::NoDestructor<scoped_refptr<NamecoinHostResolverProc>>
+      g_namecoin_proc(
+          base::MakeRefCounted<NamecoinHostResolverProc>(std::move(previous)));
+  net::HostResolverProc::SetDefault(g_namecoin_proc->get());
 }
 
 }  // namespace namecoin
@@ -160,7 +164,7 @@ void InstallNamecoinHostResolverProc() {
 //   After Chrome creates its HostResolverManager (which reads the default
 //   HostResolverProc), call:
 //
-//     #include "chromium-namecoin/net/dns/namecoin_host_resolver_proc.h"
+//     #include "net/dns/namecoin/namecoin_host_resolver_proc.h"
 //     ...
 //     namecoin::InstallNamecoinHostResolverProc();
 //

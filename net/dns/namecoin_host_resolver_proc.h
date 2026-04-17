@@ -1,9 +1,10 @@
 // Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
 // DNS hook: intercepts .bit hostname resolution and delegates to NamecoinResolver.
 
-#ifndef CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_HOST_RESOLVER_PROC_H_
-#define CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_HOST_RESOLVER_PROC_H_
+#ifndef NET_DNS_NAMECOIN_NAMECOIN_HOST_RESOLVER_PROC_H_
+#define NET_DNS_NAMECOIN_NAMECOIN_HOST_RESOLVER_PROC_H_
 
+#include "net/base/net_export.h"
 #include "net/dns/host_resolver_proc.h"
 
 namespace namecoin {
@@ -27,10 +28,17 @@ class NamecoinHostResolverProc : public net::HostResolverProc {
   ~NamecoinHostResolverProc() override;
 };
 
-// Creates and installs the Namecoin resolver proc as the system-wide
-// HostResolverProc, wrapping the current default.
-void InstallNamecoinHostResolverProc();
+// Factory: creates a NamecoinHostResolverProc wrapping |previous|.
+// Pass to HostResolver::ManagerOptions::proc or ScopedDefaultHostResolverProc.
+NET_EXPORT scoped_refptr<NamecoinHostResolverProc>
+CreateNamecoinHostResolverProc(
+    scoped_refptr<net::HostResolverProc> previous);
+
+// Installs a NamecoinHostResolverProc as the global default resolver proc.
+// Wraps the existing default proc (if any) so non-.bit domains still work.
+// Called once at startup when the Namecoin feature is enabled.
+NET_EXPORT void InstallNamecoinDefaultResolverProc();
 
 }  // namespace namecoin
 
-#endif  // CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_HOST_RESOLVER_PROC_H_
+#endif  // NET_DNS_NAMECOIN_NAMECOIN_HOST_RESOLVER_PROC_H_

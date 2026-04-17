@@ -3,8 +3,8 @@
 // These use negative integers starting at -2001 (avoiding collision with
 // Chromium's built-in error codes which go up to about -900).
 
-#ifndef CHROMIUM_NAMECOIN_NET_BASE_NET_ERROR_LIST_NAMECOIN_H_
-#define CHROMIUM_NAMECOIN_NET_BASE_NET_ERROR_LIST_NAMECOIN_H_
+#ifndef NET_BASE_NAMECOIN_NET_ERROR_LIST_NAMECOIN_H_
+#define NET_BASE_NAMECOIN_NET_ERROR_LIST_NAMECOIN_H_
 
 // DANE validation failed: TLSA records existed but no certificate matched.
 // Hard failure — no user bypass allowed.
@@ -20,4 +20,4 @@ NET_ERROR(NAMECOIN_RESOLVE_FAILED, -2003)
 // No ElectrumX servers configured or all servers unreachable.
 NET_ERROR(NAMECOIN_NO_SERVERS, -2004)
 
-#endif  // CHROMIUM_NAMECOIN_NET_BASE_NET_ERROR_LIST_NAMECOIN_H_
+#endif  // NET_BASE_NAMECOIN_NET_ERROR_LIST_NAMECOIN_H_

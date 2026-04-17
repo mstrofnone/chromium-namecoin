@@ -1,66 +1,14 @@
-Integration Point: Register Namecoin Preferences
-==================================================
-
-This is a DOCUMENTATION STUB, not a real git patch.
-
-OVERVIEW
---------
-Namecoin preferences are defined in:
-  chromium-namecoin/chrome/browser/namecoin_pref_names.h    (key constants)
-  chromium-namecoin/chrome/browser/namecoin_prefs_register.cc (registration)
-
-The RegisterNamecoinPrefs() function needs to be called during browser
-startup so the preferences exist in the pref store with their defaults.
-
-FILE TO MODIFY
---------------
-chrome/browser/prefs/browser_prefs.cc
-
-This is the central file where all browser preferences are registered.
-The function RegisterProfilePrefs() (or RegisterLocalState()) calls
-individual registration functions for each subsystem.
-
-PSEUDO-DIFF
------------
-
---- a/chrome/browser/prefs/browser_prefs.cc
-+++ b/chrome/browser/prefs/browser_prefs.cc
-@@ -includes
-+#include "chromium-namecoin/chrome/browser/namecoin_prefs_register.h"
- 
-@@ -in RegisterProfilePrefs() or RegisterLocalState()
- void RegisterProfilePrefs(
-     user_prefs::PrefRegistrySyncable* registry) {
-   // ... existing registrations ...
- 
-+  // Namecoin .bit domain resolution preferences.
-+  namecoin::RegisterNamecoinPrefs(registry);
-+
-   // ... remaining registrations ...
- }
-
-PREFERENCES REGISTERED
-----------------------
-The following preferences will be created with their defaults:
-
-  namecoin.enabled              bool    false
-  namecoin.electrumx_servers    string  ""
-  namecoin.cache_ttl_seconds    int     3600
-  namecoin.max_alias_hops       int     5
-  namecoin.connection_timeout_ms int    10000
-  namecoin.require_tls          bool    true
-
-NOTES
------
-- RegisterNamecoinPrefs() takes a PrefRegistrySimple*, which is the base
-  class of PrefRegistrySyncable. Both local state and profile prefs work.
-- These preferences are NOT synced across devices (they're local
-  configuration for ElectrumX server access).
-- A future chrome://namecoin settings page would read/write these prefs.
-- The preferences can also be set via enterprise policy or command-line
-  overrides for testing.
-
-BUILD.gn DEPENDENCY
--------------------
-The BUILD.gn for chrome/browser/prefs/ needs to depend on:
-  "//chromium-namecoin/chrome/browser:namecoin_browser"
+# 0005 — Register Namecoin preferences (browser_prefs.cc)
+#
+# Registers Namecoin-specific preferences (ElectrumX server list, etc.)
+# during browser startup.
+#
+# File: chrome/browser/prefs/browser_prefs.cc
+#
+# 1. Add include (~line 49):
+#
+#      #include "chrome/browser/namecoin/namecoin_prefs_register.h"
+#
+# 2. In RegisterLocalState(), add (~line 1389):
+#
+#      namecoin::RegisterNamecoinPrefs(registry);

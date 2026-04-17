@@ -1,21 +1,19 @@
+#pragma allow_unsafe_buffers
 // Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
-// TLS hook: intercepts .bit certificate verification failures and applies
-// DANE-TLSA validation from Namecoin blockchain data.
-//
-// Chromium port of the Firefox DANE hook in
-// security/manager/ssl/SSLServerCertVerification.cpp (lines ~831-960).
+// TLS hook: DANE-TLSA validation for .bit domains.
 
-#include "chromium-namecoin/net/cert/namecoin_cert_verify_proc.h"
+#include "net/cert/namecoin/namecoin_cert_verify_proc.h"
+
+#include "net/base/namecoin/namecoin_features.h"
+#include "net/dns/namecoin/namecoin_dane_validator.h"
+#include "net/dns/namecoin/namecoin_resolver.h"
 
 #include "base/feature_list.h"
 #include "base/logging.h"
-#include "chromium-namecoin/net/base/namecoin_features.h"
-#include "chromium-namecoin/net/dns/namecoin_dane_validator.h"
-#include "chromium-namecoin/net/dns/namecoin_resolver.h"
 #include "net/base/net_errors.h"
-#include "net/cert/cert_status_flags.h"
 #include "net/cert/cert_verify_result.h"
 #include "net/cert/x509_certificate.h"
+#include "third_party/boringssl/src/include/openssl/mem.h"
 #include "third_party/boringssl/src/include/openssl/pool.h"
 #include "third_party/boringssl/src/include/openssl/x509.h"
 
@@ -23,197 +21,138 @@ namespace namecoin {
 
 namespace {
 
-// Convert a Chromium CRYPTO_BUFFER (DER-encoded cert) to a BoringSSL X509*.
-// Returns nullptr on failure. Caller owns the result via bssl::UniquePtr.
-bssl::UniquePtr<X509> CryptoBufferToX509(const CRYPTO_BUFFER* buffer) {
-  const uint8_t* data = CRYPTO_BUFFER_data(buffer);
-  size_t len = CRYPTO_BUFFER_len(buffer);
-  const uint8_t* ptr = data;
-  return bssl::UniquePtr<X509>(d2i_X509(nullptr, &ptr, static_cast<long>(len)));
+// Convert a Chromium X509Certificate to a BoringSSL X509*.
+// Caller owns the returned pointer (use bssl::UniquePtr<X509>).
+bssl::UniquePtr<X509> ChromiumCertToX509(net::X509Certificate* cert) {
+  if (!cert || !cert->cert_buffer()) {
+    return nullptr;
+  }
+  const uint8_t* data = CRYPTO_BUFFER_data(cert->cert_buffer());
+  size_t len = CRYPTO_BUFFER_len(cert->cert_buffer());
+  return bssl::UniquePtr<X509>(d2i_X509(nullptr, &data, len));
 }
 
-// Build a STACK_OF(X509)* from an X509Certificate's intermediate chain.
-// Caller owns the stack and must free it. Individual X509* refs are up_ref'd
-// into the stack, so the stack can be freed independently.
-// Returns nullptr if allocation fails.
-struct StackX509Deleter {
-  void operator()(STACK_OF(X509)* sk) const {
-    sk_X509_pop_free(sk, X509_free);
-  }
-};
-using ScopedStackX509 = std::unique_ptr<STACK_OF(X509), StackX509Deleter>;
-
-ScopedStackX509 BuildChainStack(net::X509Certificate* cert) {
+// Build a STACK_OF(X509)* from intermediate certs.
+// Caller must free with sk_X509_pop_free(stack, X509_free).
+STACK_OF(X509)* BuildChainStack(net::X509Certificate* cert) {
   STACK_OF(X509)* chain = sk_X509_new_null();
-  if (!chain)
-    return nullptr;
+  if (!chain) return nullptr;
 
   for (const auto& intermediate : cert->intermediate_buffers()) {
-    bssl::UniquePtr<X509> x509 = CryptoBufferToX509(intermediate.get());
-    if (!x509) {
-      sk_X509_pop_free(chain, X509_free);
-      return nullptr;
+    const uint8_t* data = CRYPTO_BUFFER_data(intermediate.get());
+    size_t len = CRYPTO_BUFFER_len(intermediate.get());
+    X509* x = d2i_X509(nullptr, &data, len);
+    if (x) {
+      sk_X509_push(chain, x);
     }
-    // sk_X509_push takes ownership; we must release from UniquePtr.
-    if (!sk_X509_push(chain, x509.get())) {
-      sk_X509_pop_free(chain, X509_free);
-      return nullptr;
-    }
-    x509.release();  // Ownership transferred to stack.
   }
-
-  return ScopedStackX509(chain);
+  return chain;
 }
 
 }  // namespace
 
-// ---------------------------------------------------------------------------
-// NamecoinCertVerifyProc
-// ---------------------------------------------------------------------------
-
-NamecoinCertVerifyProc::NamecoinCertVerifyProc(
-    scoped_refptr<CertVerifyProc> underlying)
-    : underlying_(std::move(underlying)) {
-  DCHECK(underlying_);
-}
-
-NamecoinCertVerifyProc::~NamecoinCertVerifyProc() = default;
-
-int NamecoinCertVerifyProc::VerifyInternal(
-    net::X509Certificate* cert,
-    const std::string& hostname,
-    const std::string& ocsp_response,
-    const std::string& sct_list,
-    int flags,
-    net::CertVerifyResult* verify_result,
-    const net::NetLogWithSource& net_log) {
-  // Step 1: Run the standard certificate verification.
-  int result = underlying_->VerifyInternal(cert, hostname, ocsp_response,
-                                           sct_list, flags, verify_result,
-                                           net_log);
-
-  // Step 2: Feature gate — bail early if Namecoin is disabled.
-  if (!base::FeatureList::IsEnabled(net::features::kNamecoin))
-    return result;
-
-  // Step 3: Only intercept .bit domains.
-  if (!NamecoinResolver::IsNamecoinHost(hostname))
-    return result;
-
-  // Step 4: Only intercept cert authority failures. If standard validation
-  // succeeded (or failed for a different reason), don't interfere.
-  if (result != net::ERR_CERT_AUTHORITY_INVALID)
-    return result;
-
-  // Step 5: Look up cached Namecoin name value (populated during DNS phase).
-  NamecoinNameValue nameValue;
-  std::string ownerAddress;
-  if (!NamecoinResolver::GetStoredNameValue(hostname, nameValue,
-                                            ownerAddress)) {
-    DVLOG(1) << "NamecoinCertVerifyProc: no stored name value for "
-             << hostname << " — cannot DANE-validate";
-    return result;
+int MaybeOverrideWithDane(net::X509Certificate* cert,
+                          const std::string& hostname,
+                          int original_error,
+                          net::CertVerifyResult* verify_result) {
+  // Only intervene for .bit domains with authority-invalid errors.
+  if (!base::FeatureList::IsEnabled(net::features::kNamecoin)) {
+    return original_error;
+  }
+  if (!NamecoinResolver::IsNamecoinHost(hostname)) {
+    return original_error;
+  }
+  if (original_error != net::ERR_CERT_AUTHORITY_INVALID) {
+    return original_error;
   }
 
-  // Step 6: Convert the leaf cert to BoringSSL X509* for DANE validation.
-  bssl::UniquePtr<X509> x509_cert =
-      CryptoBufferToX509(cert->cert_buffer());
+  // Retrieve cached name value from DNS resolution phase.
+  // In Chromium's multi-process architecture, cert verification may run in a
+  // different process (browser/cert verifier service) than DNS resolution
+  // (network service), so the in-process cache may be empty. Fall back to a
+  // fresh synchronous ElectrumX lookup if needed.
+  NamecoinNameValue name_value;
+  std::string owner_address;
+  if (!NamecoinResolver::GetStoredNameValue(hostname, name_value,
+                                            owner_address)) {
+    DVLOG(1) << "Namecoin DANE: no cached name value for " << hostname
+             << ", doing fresh lookup";
+    NamecoinResolveResult resolve_result;
+    int nmc_rv = NamecoinResolver::GetInstance()->ResolveSync(
+        hostname, resolve_result);
+    if (nmc_rv != 0 || !resolve_result.resolved) {
+      LOG(ERROR) << "Namecoin DANE: fresh lookup failed for " << hostname
+                 << " (nmc_rv=" << nmc_rv << ")";
+      return original_error;
+    }
+    name_value = resolve_result.nameValue;
+    owner_address = resolve_result.ownerAddress;
+    DVLOG(1) << "Namecoin DANE: fresh lookup got tlsa="
+             << name_value.tls.size() << " for " << hostname;
+  }
+
+  // Convert cert to BoringSSL types.
+  bssl::UniquePtr<X509> x509_cert = ChromiumCertToX509(cert);
   if (!x509_cert) {
-    LOG(WARNING) << "NamecoinCertVerifyProc: failed to decode leaf cert DER "
-                 << "for " << hostname;
-    return result;
+    LOG(ERROR) << "Namecoin DANE: failed to convert cert for " << hostname;
+    return original_error;
   }
 
-  // Step 7: Build the intermediate chain stack.
-  ScopedStackX509 chain = BuildChainStack(cert);
+  STACK_OF(X509)* chain = BuildChainStack(cert);
   if (!chain) {
-    LOG(WARNING) << "NamecoinCertVerifyProc: failed to build cert chain stack "
-                 << "for " << hostname;
-    return result;
+    LOG(ERROR) << "Namecoin DANE: failed to build chain for " << hostname;
+    return original_error;
   }
 
-  // Step 8: Run DANE-TLSA validation against blockchain records.
+  // Run DANE validation.
   NmcDaneResult dane_result = NmcValidateDane(
-      nameValue, x509_cert.get(), chain.get(), hostname, 443, ownerAddress);
+      name_value, x509_cert.get(), chain, hostname, 443, owner_address);
+
+  sk_X509_pop_free(chain, X509_free);
 
   switch (dane_result) {
     case NMC_DANE_OK:
-      // DANE validated — override the CA failure.
-      //
-      // CRITICAL (from Firefox crash #9): verified_cert MUST be populated.
-      // In Firefox, an empty builtChainBytesArray caused a crash in
-      // Dispatch(). In Chromium, an empty verified_cert triggers assertion
-      // failures downstream. Safest: reuse the input cert object.
-      DVLOG(1) << "NamecoinCertVerifyProc: DANE-TLSA validation PASSED for "
-               << hostname << " — overriding CA failure";
-
-      // Clear authority-related error status bits.
-      verify_result->cert_status &= ~net::CERT_STATUS_AUTHORITY_INVALID;
-
-      // Populate verified_cert with the server-presented chain.
+      DVLOG(1) << "Namecoin DANE: validated " << hostname << " via blockchain";
+      // CRITICAL (Firefox crash #9): must populate verified_cert.
       verify_result->verified_cert = cert;
+      verify_result->cert_status &= ~net::CERT_STATUS_AUTHORITY_INVALID;
       verify_result->is_issued_by_known_root = false;
-
       return net::OK;
 
     case NMC_DANE_FAIL:
-      // TLSA records exist but cert doesn't match — hard fail.
-      // Do NOT allow click-through: the blockchain explicitly specifies
-      // which certs are trusted and this one isn't.
-      LOG(WARNING) << "NamecoinCertVerifyProc: DANE-TLSA validation FAILED "
-                   << "for " << hostname << " — rejecting connection";
+      LOG(WARNING) << "Namecoin DANE: HARD FAIL for " << hostname
+                   << " — TLSA records exist but no match";
       return net::ERR_CERT_AUTHORITY_INVALID;
 
     case NMC_DANE_NO_RECORD:
-      // No TLSA data in blockchain — fall through to standard error.
-      DVLOG(1) << "NamecoinCertVerifyProc: no TLSA records for " << hostname
-               << " — falling through to standard error";
-      return result;
+      DVLOG(1) << "Namecoin DANE: no DANE records for " << hostname
+               << ", falling through to standard error";
+      return original_error;
   }
 
-  // Unreachable, but satisfy the compiler.
-  return result;
-}
-
-// ---------------------------------------------------------------------------
-// Factory
-// ---------------------------------------------------------------------------
-
-scoped_refptr<net::CertVerifyProc> CreateNamecoinCertVerifyProc(
-    scoped_refptr<net::CertVerifyProc> underlying) {
-  return base::MakeRefCounted<NamecoinCertVerifyProc>(std::move(underlying));
+  return original_error;
 }
 
 }  // namespace namecoin
 
 // ===========================================================================
-// PATCH NOTES — Wiring into Chromium
+// INTEGRATION NOTES
 // ===========================================================================
 //
-// This CertVerifyProc is designed to WRAP the existing system/builtin
-// CertVerifyProc. Non-.bit sites are completely unaffected — the underlying
-// verifier handles them and this class returns the result unchanged.
+// This is a standalone function, not a CertVerifyProc subclass.
+// Integration approach: patch net/cert/cert_verify_proc.cc's Verify()
+// method to call MaybeOverrideWithDane() when the standard verification
+// returns ERR_CERT_AUTHORITY_INVALID for a .bit hostname.
 //
-// To integrate, wrap the CertVerifyProc at one of these injection points:
+// PATCH POINT in net/cert/cert_verify_proc.cc, CertVerifyProc::Verify():
 //
-// Option A: content/browser/network_service_instance_impl.cc
-//   At CertVerifyProc creation time, wrap it:
-//     auto proc = CreateDefaultCertVerifyProc(...);
-//     proc = namecoin::CreateNamecoinCertVerifyProc(std::move(proc));
-//   This is the cleanest approach — a single interception point for all
-//   profiles and network contexts.
+//   #include "net/cert/namecoin/namecoin_cert_verify_proc.h"
+//   ...
+//   // After VerifyInternal() returns:
+//   if (rv == ERR_CERT_AUTHORITY_INVALID) {
+//     rv = namecoin::MaybeOverrideWithDane(cert, hostname, rv, verify_result);
+//   }
 //
-// Option B: chrome/browser/net/profile_network_context_service.cc
-//   Wrap the CertVerifyProc in the profile's network context configuration.
-//   Per-profile, but more complexity.
-//
-// Option C: Custom CertVerifierFactory
-//   Subclass CertVerifierFactory to create a CertVerifier that uses
-//   NamecoinCertVerifyProc internally. Most flexible, most invasive.
-//
-// Recommended: Option A for initial integration.
-//
-// Key principle: WRAP, don't replace. The underlying CertVerifyProc does
-// all the real work. We only intervene for .bit domains with CA failures,
-// consulting the blockchain's DANE-TLSA records to determine trust.
+// Alternatively, patch the CertVerifier layer (MultiThreadedCertVerifier
+// or CachingCertVerifier) for the same effect.
 // ===========================================================================

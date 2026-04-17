@@ -1,0 +1,13 @@
+# 0007 — Unsafe buffers path exemptions
+#
+# Chromium's -Wunsafe-buffer-usage check requires opt-in for new code.
+# Add exemptions for the Namecoin directories.
+#
+# File: build/config/unsafe_buffers_paths.txt
+#
+# Add these lines (in the exemption section):
+#
+#      -net/dns/namecoin/
+#      -net/cert/namecoin/
+#      -net/base/namecoin/
+#      -chrome/browser/namecoin/

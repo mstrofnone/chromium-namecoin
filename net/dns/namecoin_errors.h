@@ -2,8 +2,8 @@
 // Chromium port of gecko-namecoin nsNamecoinErrors
 // Reference: /Users/m/mozilla-central/netwerk/dns/nsNamecoinErrors.h
 
-#ifndef CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_ERRORS_H_
-#define CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_ERRORS_H_
+#ifndef NET_DNS_NAMECOIN_NAMECOIN_ERRORS_H_
+#define NET_DNS_NAMECOIN_NAMECOIN_ERRORS_H_
 
 /**
  * Namecoin-specific error codes for the Chromium resolver.
@@ -45,4 +45,4 @@ constexpr int NMC_ERR_ALIAS_LOOP = -9;
 // Not a .bit hostname.
 constexpr int NMC_ERR_NOT_BIT = -10;
 
-#endif  // CHROMIUM_NAMECOIN_NET_DNS_NAMECOIN_ERRORS_H_
+#endif  // NET_DNS_NAMECOIN_NAMECOIN_ERRORS_H_

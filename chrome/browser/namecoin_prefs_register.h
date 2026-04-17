@@ -1,6 +1,6 @@
 // Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
-#ifndef CHROMIUM_NAMECOIN_CHROME_BROWSER_NAMECOIN_PREFS_REGISTER_H_
-#define CHROMIUM_NAMECOIN_CHROME_BROWSER_NAMECOIN_PREFS_REGISTER_H_
+#ifndef CHROME_BROWSER_NAMECOIN_NAMECOIN_PREFS_REGISTER_H_
+#define CHROME_BROWSER_NAMECOIN_NAMECOIN_PREFS_REGISTER_H_
 
 class PrefRegistrySimple;
 
@@ -11,4 +11,4 @@ void RegisterNamecoinPrefs(PrefRegistrySimple* registry);
 
 }  // namespace namecoin
 
-#endif  // CHROMIUM_NAMECOIN_CHROME_BROWSER_NAMECOIN_PREFS_REGISTER_H_
+#endif  // CHROME_BROWSER_NAMECOIN_NAMECOIN_PREFS_REGISTER_H_

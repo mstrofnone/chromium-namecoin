@@ -1,10 +1,11 @@
+#pragma allow_unsafe_buffers
 // Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
 // Chromium port of gecko-namecoin NmcDaneValidator
 // Reference: /Users/m/mozilla-central/netwerk/dns/NmcDaneValidator.{h,cc}
 
-#include "chromium-namecoin/net/dns/namecoin_dane_validator.h"
-#include "chromium-namecoin/net/dns/namecoin_resolver.h"
-#include "chromium-namecoin/net/dns/namecoin_sig_verify.h"
+#include "net/dns/namecoin/namecoin_dane_validator.h"
+#include "net/dns/namecoin/namecoin_resolver.h"
+#include "net/dns/namecoin/namecoin_sig_verify.h"
 
 #include <algorithm>
 #include <cstring>
@@ -15,9 +16,11 @@
 #include "base/base64.h"
 #include "base/json/json_reader.h"
 #include "base/logging.h"
+#include "base/no_destructor.h"
 #include "base/synchronization/lock.h"
 #include "base/time/time.h"
 #include "base/values.h"
+#include "third_party/boringssl/src/include/openssl/mem.h"
 #include "third_party/boringssl/src/include/openssl/sha.h"
 #include "third_party/boringssl/src/include/openssl/x509.h"
 #include "third_party/boringssl/src/include/openssl/x509v3.h"
@@ -42,7 +45,7 @@ std::string HexEncode(const uint8_t* data, size_t len) {
   return out;
 }
 
-bool HexDecode(const std::vector<uint8_t>& hex_data,
+[[maybe_unused]] bool HexDecode(const std::vector<uint8_t>& hex_data,
                std::vector<uint8_t>& out) {
   // Interpret hex_data as ASCII hex characters.
   if (hex_data.size() % 2 != 0) return false;
@@ -62,7 +65,7 @@ bool HexDecode(const std::vector<uint8_t>& hex_data,
   return true;
 }
 
-bool HexDecodeString(const std::string& hex, std::vector<uint8_t>& out) {
+[[maybe_unused]] bool HexDecodeString(const std::string& hex, std::vector<uint8_t>& out) {
   if (hex.size() % 2 != 0) return false;
   out.resize(hex.size() / 2);
   for (size_t i = 0; i < out.size(); i++) {
@@ -131,8 +134,8 @@ struct DaneCacheEntry {
 class DaneCache {
  public:
   static DaneCache& GetInstance() {
-    static DaneCache instance;
-    return instance;
+    static base::NoDestructor<DaneCache> instance;
+    return *instance;
   }
 
   std::optional<NmcDaneResult> Lookup(const std::string& key) {
@@ -195,9 +198,9 @@ class DaneCache {
     entries_.clear();
   }
 
- private:
   DaneCache() = default;
 
+ private:
   base::Lock lock_;
   std::unordered_map<std::string, DaneCacheEntry> entries_;
 };
@@ -825,7 +828,7 @@ NmcDaneResult NmcValidateDane(const NamecoinNameValue& nameValue,
 
       // Parse sigs_json to find the signature for our ownerAddress.
       // sigs_json is like: {"N1abc...":"<base64sig>","N2def...":"<base64sig>"}
-      auto parsed = base::JSONReader::Read(sigs_json);
+      auto parsed = base::JSONReader::Read(sigs_json, base::JSON_PARSE_RFC);
       if (!parsed || !parsed->is_dict()) {
         DVLOG(1) << "NmcValidateDane: failed to parse sigs JSON";
         return std::nullopt;

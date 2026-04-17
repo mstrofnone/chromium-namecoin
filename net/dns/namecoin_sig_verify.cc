@@ -1,3 +1,4 @@
+#pragma allow_unsafe_buffers
 // Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
 // Chromium port of gecko-namecoin NmcSigVerify
 // Reference: /Users/m/mozilla-central/netwerk/dns/NmcSigVerify.{h,cpp}
@@ -17,7 +18,7 @@
  *   - Base58Check encoding for Namecoin address formatting
  */
 
-#include "chromium-namecoin/net/dns/namecoin_sig_verify.h"
+#include "net/dns/namecoin/namecoin_sig_verify.h"
 
 #include <cstring>
 #include <cstdint>

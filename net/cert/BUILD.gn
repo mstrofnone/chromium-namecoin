@@ -1,4 +1,5 @@
-# Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
+# Copyright 2026 The Chromium Authors
+# Namecoin DANE-TLSA certificate verification
 
 source_set("namecoin_cert") {
   sources = [
@@ -6,10 +7,17 @@ source_set("namecoin_cert") {
     "namecoin_cert_verify_proc.h",
   ]
 
+  # NOTE: This target is NOT included in //net's deps to avoid a circular
+  # dependency. It should be depended on by chrome/ targets directly.
   deps = [
     "//base",
-    "//net",
-    "//net:namecoin_dns",
+    "//crypto:buildflags",
+    "//net/base/namecoin:namecoin_base",
+    "//net/dns/namecoin:namecoin_dns",
     "//third_party/boringssl",
   ]
+
+  # We need net's headers but can't dep on //net (circular).
+  # Allow include of net/ headers directly.
+  include_dirs = [ "//" ]
 }

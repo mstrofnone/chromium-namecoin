@@ -1,5 +1,6 @@
+#pragma allow_unsafe_buffers
 // Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
-#include "chromium-namecoin/net/base/namecoin_features.h"
+#include "net/base/namecoin/namecoin_features.h"
 
 #include "base/feature_list.h"
 

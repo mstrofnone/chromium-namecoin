@@ -1,0 +1,14 @@
+# Copyright 2026 The Chromium Authors
+# Namecoin feature flags and error codes
+
+source_set("namecoin_base") {
+  sources = [
+    "namecoin_features.cc",
+    "namecoin_features.h",
+    "net_error_list_namecoin.h",
+  ]
+
+  deps = [
+    "//base",
+  ]
+}

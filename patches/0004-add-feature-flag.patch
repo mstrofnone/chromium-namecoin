@@ -1,67 +1,9 @@
-Integration Point: Register kNamecoin Feature Flag
-===================================================
-
-This is a DOCUMENTATION STUB, not a real git patch.
-
-OVERVIEW
---------
-The kNamecoin feature flag is already DEFINED in:
-  chromium-namecoin/net/base/namecoin_features.h
-  chromium-namecoin/net/base/namecoin_features.cc
-
-However, for it to appear in chrome://flags and be toggleable by users,
-it may need to be registered in Chromium's flag registration system.
-
-FILE TO MODIFY (Option A: about_flags.cc)
-------------------------------------------
-chrome/browser/about_flags.cc
-
-This file contains the list of all flags shown in chrome://flags.
-
-PSEUDO-DIFF
------------
-
---- a/chrome/browser/about_flags.cc
-+++ b/chrome/browser/about_flags.cc
-@@ -includes
-+#include "chromium-namecoin/net/base/namecoin_features.h"
- 
-@@ -in the kFeatureEntries[] array, alphabetical position
-+    {"namecoin",
-+     "Namecoin .bit Domain Resolution",
-+     "Enable native resolution of .bit domains via the Namecoin blockchain "
-+     "and DANE-TLSA certificate validation. Requires ElectrumX server "
-+     "configuration.",
-+     kOsDesktop,
-+     FEATURE_VALUE_TYPE(net::features::kNamecoin)},
-
-FILE TO MODIFY (Option B: flag_descriptions.cc / .h)
------------------------------------------------------
-chrome/browser/flag_descriptions.cc
-chrome/browser/flag_descriptions.h
-
-Some Chromium versions separate flag names/descriptions into these files.
-
---- a/chrome/browser/flag_descriptions.h
-+++ b/chrome/browser/flag_descriptions.h
-@@ -alphabetical position
-+extern const char kNamecoinName[];
-+extern const char kNamecoinDescription[];
-
---- a/chrome/browser/flag_descriptions.cc
-+++ b/chrome/browser/flag_descriptions.cc
-@@ -alphabetical position
-+const char kNamecoinName[] = "Namecoin .bit Domain Resolution";
-+const char kNamecoinDescription[] =
-+    "Enable native resolution of .bit domains via the Namecoin blockchain "
-+    "and DANE-TLSA certificate validation. Requires ElectrumX server "
-+    "configuration.";
-
-NOTES
------
-- The feature is DISABLED by default (base::FEATURE_DISABLED_BY_DEFAULT)
-- Users can also enable it via command line: --enable-features=Namecoin
-- The feature flag gates ALL Namecoin functionality — DNS hook installation,
-  TLS hook installation, and preference reads
-- Both the feature flag AND the namecoin.enabled pref must be true for
-  resolution to activate (belt-and-suspenders)
+# 0004 — No separate patch needed
+#
+# The kNamecoin feature flag is defined entirely within the chromium-namecoin
+# source files (net/base/namecoin/namecoin_features.{h,cc}). No Chromium
+# source modification is required for this.
+#
+# The feature is disabled by default and can be enabled via:
+#   --enable-features=Namecoin
+#   chrome://flags → search "Namecoin"

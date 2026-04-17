@@ -1,7 +1,7 @@
 // Copyright 2026 The Chromium Authors. See chromium-namecoin for license info.
-#include "chromium-namecoin/chrome/browser/namecoin_prefs_register.h"
+#include "chrome/browser/namecoin/namecoin_prefs_register.h"
 
-#include "chromium-namecoin/chrome/browser/namecoin_pref_names.h"
+#include "chrome/browser/namecoin/namecoin_pref_names.h"
 #include "components/prefs/pref_registry_simple.h"
 
 namespace namecoin {
